@@ -20,9 +20,13 @@ covariates and terminal policy. No patient-level cost records are retained.}
 \item{groups}{Optional named list of numeric grouping rules. Each name is an
 output column and each rule contains column, breaks and optionally labels.
 For example, list(age_group = list(column = "age",
-breaks = c(0, 65, 75, Inf))). Use addCovariateGroups() with the same rules
-before fitting. Rules may serve transition strata, cost-model strata or
-both. Without rules, supply the strata columns directly.}
+breaks = c(0, 65, 75, Inf))). Rules stored by \code{\link{estimateTransitions}()}
+are inherited automatically. You can supply additional rules for manual
+transition strata or cost-model strata. A rule for an inherited group
+must agree on the source column, all cutoffs and the ordered labels.
+Supply the raw inputs for active rules in simulation profiles. For age,
+birth_date and index_date can supply this input. Supply strata that have
+no grouping rule directly in the population.}
 }
 \value{
 A tma_model_bundle with models, strata, groups, optional costEstimates

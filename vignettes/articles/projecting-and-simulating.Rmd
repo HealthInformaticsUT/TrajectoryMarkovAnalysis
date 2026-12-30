@@ -91,6 +91,33 @@ and does not call `updateCovariates`. Stratified entry selects baseline groups
 once; later transition grouping remains dynamic. See the
 [entry example](https://github.com/HealthInformaticsUT/TrajectoryMarkovAnalysis/blob/main/inst/examples/entry-simulation.R).
 
+### Reuse fitted grouping rules
+
+`createModelBundle()` inherits the rules used to define transition strata.
+Here, the model uses the same age cutoff during fitting and simulation.
+
+```{r inherit-groups}
+rows <- trajectories
+rows$age <- ifelse(rows$subject_id %in% c("p1", "p3"), 64, 70)
+groups <- list(age_group = list(
+  column = "age", breaks = c(0, 65, Inf), labels = c("Under 65", "65+")
+))
+grouped <- prepareTrajectories(
+  addCovariateGroups(rows, groups), cycleLength = 7, absorbingStates = "Dead"
+)
+group_fit <- estimateTransitions(grouped, strata = "age_group")
+grouped_bundle <- createModelBundle(group_fit)
+grouped_bundle$groups
+```
+
+Supply `age` or the dates needed to calculate it in each simulation profile.
+The bundle derives `age_group` before selecting a model. Passing `groups`
+explicitly still works if the source column, cutoffs and labels agree.
+Changing 65 to 70 while keeping the same labels raises an error.
+
+For strata without a stored rule, supply the group labels in your profiles
+or pass a rule to `createModelBundle()`. This also works for cost-only strata.
+
 ## Start with the observed patients
 
 Use `population = extractBaselinePopulation(histories)` to start each patient
@@ -131,18 +158,18 @@ at `index_date + elapsed_day`. Numeric age alone changes only through a callback
 ```{r update-age}
 profiles <- data.frame(subject_id = "example", state_label = "Stable", age = 64.99)
 age_run <- simulateTrajectories(
-  bundle, population = profiles, nSteps = 2, terminalStates = "Dead", seed = 42,
+  grouped_bundle, population = profiles, nSteps = 2, terminalStates = "Dead", seed = 42,
   updateCovariates = function(current, previous) data.frame(
     simulation_id = current$simulation_id,
     age = previous$age + (current$elapsed_day - previous$elapsed_day) / 365.25
   )
 )
-age_run$population[c("simulation_id", "elapsed_day", "age")]
+age_run$population[c("simulation_id", "elapsed_day", "age", "age_group")]
 ```
 
 Callbacks return `simulation_id` plus changed raw covariates. IDs, states, clocks,
-age-defining dates and derived groups are protected. Use the same grouping rules
-before fitting and in the bundle. A final destination may have no matching
+age-defining dates and derived groups are protected. The inherited rules regroup
+updated ages before the next draw. A final destination may have no matching
 model, but the next draw from it fails; there is no pooled fallback.
 
 ## Inspect and resume a run

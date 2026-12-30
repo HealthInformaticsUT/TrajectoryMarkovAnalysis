@@ -92,6 +92,28 @@ are retained. Numeric covariates create exact-value groups unless you define
 bands with `addCovariateGroups()` first. Group IDs are defined by the returned
 `strata` registry, and patient counts cannot be added across groups or periods.
 
+To reuse the same age bands in simulation, define them before fitting.
+
+```r
+rows <- trajectories
+rows$age <- ifelse(rows$subject_id %in% c("p1", "p3"), 64, 70)
+groups <- list(age_group = list(
+  column = "age", breaks = c(0, 65, Inf), labels = c("Under 65", "65+")
+))
+grouped <- prepareTrajectories(
+  addCovariateGroups(rows, groups), cycleLength = 7, absorbingStates = "Dead"
+)
+group_fit <- estimateTransitions(grouped, strata = "age_group")
+group_bundle <- createModelBundle(group_fit)
+group_bundle$groups
+```
+
+`createModelBundle()` inherits the rules in `group_fit$metadata$groups` for the
+selected transition strata. A conflicting source column, cutoff or label raises
+an error. You can supply additional rules for manual strata or cost groups.
+Use RDS to retain the rules. After a CSV round trip, reapply them or supply
+them explicitly when building the bundle.
+
 `entryCounts` describes known first-cycle labels. A first-cycle death stays in
 these counts; it does not create an assumed preceding alive-to-death transition.
 
@@ -352,7 +374,7 @@ advances time, updates nonterminal covariates and regroups for the next draw.
 Missing support is an error when a draw needs it. A final snapshot can enter an
 unsupported group, but another draw from it cannot proceed.
 
-Bundle `groups` use the same numeric rules as `addCovariateGroups()`. With
+Supply the raw inputs for each grouping rule in the simulation profiles. With
 `birth_date` and `index_date` as Date columns, age is completed calendar years at
 `index_date + elapsed_day`. Numeric age alone stays fixed unless
 `updateCovariates` changes it. The callback receives `current` and `previous`

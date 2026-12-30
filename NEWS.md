@@ -1,5 +1,9 @@
 # TrajectoryMarkovAnalysis (development version)
 
+* `createModelBundle()` now inherits the rules that `addCovariateGroups()`
+  used to define transition strata. Supplying a different source column,
+  cutoff or label for an inherited group raises an error.
+
 * `extractBaselinePopulation()` builds a starting population for simulation from
   observed states at each patient's index date. Select covariates with
   `covariates` and inspect missing or unresolved first labels with

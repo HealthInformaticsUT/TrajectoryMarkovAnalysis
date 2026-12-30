@@ -72,6 +72,7 @@ grouped <- prepareTrajectories(rows, cycleLength = 7, absorbingStates = "Dead")
 group_fit <- estimateTransitions(grouped, strata = "age_group")
 group_fit$strata
 transitionMatrix(group_fit, stratum = group_fit$strata$stratum_id[1])
+group_fit$metadata$groups
 ```
 
 Each source row's complete covariate combination selects its group. Covariates
@@ -79,6 +80,11 @@ may change between cycles; transitions across groups are retained. Numeric
 values make exact-value groups unless you create bands first. Use the returned
 registry to interpret `stratum_id`; it is not a covariate value. Supporting
 patient counts cannot be added across groups or periods.
+
+The fit stores rules only for columns used in `strata`. Keep the raw columns
+alongside the group labels so TMA can check them before fitting. Save grouped
+data as RDS to preserve the rules. See how to
+[reuse the rules in simulation](projecting-and-simulating.html#reuse-fitted-grouping-rules).
 
 ## Estimate baseline-to-first-label entry
 

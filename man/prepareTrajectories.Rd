@@ -61,6 +61,10 @@ Explicit cycleLength, states or absorbingStates must agree with an
   patient data. Data frames without this attribute use the argument values.
   Allowed-transition rules are not validated.
 
+  Rules from \code{\link{addCovariateGroups}()} are retained separately in
+  the tma_covariate_groups attribute of the prepared object. Keep the raw
+  covariates and group columns together for transition estimation.
+
   One observation episode per subject is supported. Use
   targetEpisodeHandling = "First" when generating Cohort2Trajectory output.
   Its "All" mode and rows with multiple episode_id values per subject are

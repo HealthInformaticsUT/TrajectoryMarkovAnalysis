@@ -44,6 +44,9 @@ A list with estimates, matrices, periods, entryCounts, diagnostics and
   With strata, a tma_stratified_transitions object contains models named by
   stratum_id, a strata registry, combined estimates and entryCounts, and common
   periods, diagnostics and metadata. Each model has the ordinary result schema.
+  When strata include columns created by \code{\link{addCovariateGroups}()},
+  metadata$groups stores the rules for those columns. On clinical rows,
+  the group labels must agree with the rules applied to the raw covariates.
 }
 \description{
 Estimate adjacent-cycle transition probabilities by follow-up period

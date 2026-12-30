@@ -40,6 +40,9 @@
 #'   With strata, a tma_stratified_transitions object contains models named by
 #'   stratum_id, a strata registry, combined estimates and entryCounts, and common
 #'   periods, diagnostics and metadata. Each model has the ordinary result schema.
+#'   When strata include columns created by \code{\link{addCovariateGroups}()},
+#'   metadata$groups stores the rules for those columns. On clinical rows,
+#'   the group labels must agree with the rules applied to the raw covariates.
 #' @export
 estimateTransitions <- function(trajectories, cycleLength = NULL,
                                 absorbingStates = character(), states = NULL,
@@ -58,6 +61,7 @@ estimateTransitions <- function(trajectories, cycleLength = NULL,
   absorbingStates <- prepared$absorbingStates
   periods <- .tmaPeriods(periodBreaks, periodLabels, prepared$cycleLength)
   grouping <- .tmaStrata(data, strata)
+  groups <- .tmaTransitionGroups(prepared, grouping$columns)
   support <- .tmaTransitionSupport(prepared, periods)
   model <- do.call(.tmaTransitionModel,
                    c(list(prepared = prepared, periods = periods), support))
@@ -73,6 +77,7 @@ estimateTransitions <- function(trajectories, cycleLength = NULL,
     models[[i]]$metadata$stratum_id <- registry$stratum_id[i]
   }
   model$metadata$strata <- grouping$columns
+  if (length(groups)) model$metadata$groups <- groups
   estimates <- lapply(seq_along(models), function(i) {
     .tmaAddStratum(models[[i]]$estimates, registry[i, , drop = FALSE])
   })
@@ -89,6 +94,26 @@ estimateTransitions <- function(trajectories, cycleLength = NULL,
                  entryCounts = if (length(entries)) do.call(rbind, entries) else emptyEntries,
                  periods = periods, diagnostics = model$diagnostics, metadata = model$metadata),
             class = "tma_stratified_transitions")
+}
+
+# Check only the groups used by this fit. Editing a covariate or its label
+# after grouping must not silently change the rules used during simulation.
+.tmaTransitionGroups <- function(prepared, columns) {
+  if (!length(columns)) return(list())
+  groups <- .tmaCovariateGroups(attr(prepared, "tma_covariate_groups", exact = TRUE))
+  groups <- groups[intersect(names(groups), columns)]
+  if (!length(groups)) return(list())
+  data <- prepared$data
+  clinical <- data$state_label != "OUT OF COHORT"
+  for (name in names(groups)) {
+    rule <- groups[[name]]
+    expected <- .tmaGroupValues(data[[rule$column]][clinical], rule, name)
+    if (any(as.character(data[[name]][clinical]) != expected)) {
+      stop("Stratum '", name, "' conflicts with its stored grouping rule. ",
+           "Reapply addCovariateGroups() before fitting.", call. = FALSE)
+    }
+  }
+  groups
 }
 
 # Keep the observed pair population shared by transition estimation and any

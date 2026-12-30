@@ -11,9 +11,13 @@
 #' @param groups Optional named list of numeric grouping rules. Each name is an
 #'   output column and each rule contains column, breaks and optionally labels.
 #'   For example, list(age_group = list(column = "age",
-#'   breaks = c(0, 65, 75, Inf))). Use addCovariateGroups() with the same rules
-#'   before fitting. Rules may serve transition strata, cost-model strata or
-#'   both. Without rules, supply the strata columns directly.
+#'   breaks = c(0, 65, 75, Inf))). Rules stored by \code{\link{estimateTransitions}()}
+#'   are inherited automatically. You can supply additional rules for manual
+#'   transition strata or cost-model strata. A rule for an inherited group
+#'   must agree on the source column, all cutoffs and the ordered labels.
+#'   Supply the raw inputs for active rules in simulation profiles. For age,
+#'   birth_date and index_date can supply this input. Supply strata that have
+#'   no grouping rule directly in the population.
 #' @details Transition models share one clinical state dictionary, cycle length
 #'   and set of follow-up periods. Covariate groups are separate from clinical
 #'   states.
@@ -40,6 +44,10 @@ createModelBundle <- function(transitions, costs = NULL, groups = NULL) {
     models <- transitions$models
     registry <- transitions$strata
     columns <- transitions$metadata$strata
+    inherited <- transitions$metadata[["groups"]]
+    if (!is.null(inherited)) {
+      groups <- .tmaMergeCovariateGroups(inherited, groups)
+    }
   } else {
     models <- list(s1 = transitions)
     registry <- data.frame(stratum_id = "s1", stringsAsFactors = FALSE)
@@ -211,6 +219,24 @@ createModelBundle <- function(transitions, costs = NULL, groups = NULL) {
 #'   index_date. Otherwise age changes only through the user's update callback.
 #' @return A data frame retaining the input rows and raw covariates, with one
 #'   character grouping column per rule. This function does not split intervals.
+#'   The tma_covariate_groups attribute stores the rules for reuse when fitting
+#'   transition strata. Successive calls can add rules. Reusing an output name
+#'   requires the same definition. RDS preserves this attribute. After a CSV round trip,
+#'   apply the rules again or supply them to \code{\link{createModelBundle}()}.
+#' @examples
+#' rows <- data.frame(
+#'   subject_id = "one", state_label = c("Alive", "Alive", "Dead"),
+#'   state_start_date = as.Date("2026-01-01") + c(0, 7, 14),
+#'   birth_date = as.Date("1961-01-05")
+#' )
+#' rows$state_end_date <- rows$state_start_date + 6
+#' groups <- list(age_group = list(column = "age", breaks = c(0, 65, Inf),
+#'                                 labels = c("Under 65", "65+")))
+#' grouped <- addCovariateGroups(rows, groups, dateColumn = "state_start_date")
+#' histories <- prepareTrajectories(grouped, cycleLength = 7, absorbingStates = "Dead")
+#' fit <- estimateTransitions(histories, strata = "age_group")
+#' bundle <- createModelBundle(fit)
+#' bundle$groups
 #' @export
 addCovariateGroups <- function(data, groups, dateColumn = NULL) {
   if (!is.data.frame(data) || anyDuplicated(names(data))) {
@@ -224,24 +250,28 @@ addCovariateGroups <- function(data, groups, dateColumn = NULL) {
     }
     data$age <- .tmaAgeAtDate(data$birth_date, data[[dateColumn]])
   }
-  groups <- .tmaCovariateGroups(groups)
+  definitions <- .tmaMergeCovariateGroups(attr(data, "tma_covariate_groups", exact = TRUE), groups)
   for (name in names(groups)) {
-    rule <- groups[[name]]
-    if (!rule$column %in% names(data)) {
-      stop("Grouping rule '", name, "' needs column '", rule$column, "'.", call. = FALSE)
-    }
-    x <- data[[rule$column]]
-    if (!is.numeric(x) || is.complex(x) || inherits(x, "integer64") ||
-        !is.null(dim(x)) || anyNA(x) || any(!is.finite(x))) {
-      stop("Grouping column '", rule$column, "' must contain finite numeric values.", call. = FALSE)
-    }
-    grouped <- as.character(cut(x, breaks = rule$breaks, labels = rule$labels, right = FALSE))
-    if (anyNA(grouped)) {
-      stop("Grouping breaks for '", name, "' do not cover all values.", call. = FALSE)
-    }
-    data[[name]] <- grouped
+    rule <- definitions[[name]]
+    data[[name]] <- .tmaGroupValues(data[[rule$column]], rule, name)
   }
+  if (length(definitions)) attr(data, "tma_covariate_groups") <- definitions
   data
+}
+
+.tmaGroupValues <- function(x, rule, name) {
+  if (is.null(x)) {
+    stop("Grouping rule '", name, "' needs column '", rule$column, "'.", call. = FALSE)
+  }
+  if (!is.numeric(x) || is.complex(x) || inherits(x, "integer64") ||
+      !is.null(dim(x)) || anyNA(x) || any(!is.finite(x))) {
+    stop("Grouping column '", rule$column, "' must contain finite numeric values.", call. = FALSE)
+  }
+  grouped <- as.character(cut(x, breaks = rule$breaks, labels = rule$labels, right = FALSE))
+  if (anyNA(grouped)) {
+    stop("Grouping breaks for '", name, "' do not cover all values.", call. = FALSE)
+  }
+  grouped
 }
 
 .tmaCovariateGroups <- function(groups) {
@@ -256,12 +286,13 @@ addCovariateGroups <- function(data, groups, dateColumn = NULL) {
   if (any(names(groups) %in% reserved)) {
     stop("Grouping outputs must not replace identifiers, states, dates, age or simulation bookkeeping.", call. = FALSE)
   }
+  definitions <- list()
   for (name in names(groups)) {
     rule <- groups[[name]]
     if (!is.list(rule) || is.data.frame(rule) || is.null(names(rule)) ||
         anyDuplicated(names(rule)) || !all(c("column", "breaks") %in% names(rule)) ||
         any(!names(rule) %in% c("column", "breaks", "labels")) ||
-        !is.character(rule$column) || length(rule$column) != 1L ||
+        !is.character(rule$column) || length(rule$column) != 1L || !is.null(dim(rule$column)) ||
         is.na(rule$column) || !nzchar(rule$column) || rule$column %in% names(groups)) {
       stop("Each group needs column and breaks, with optional labels. Source columns must remain separate from group outputs.", call. = FALSE)
     }
@@ -275,13 +306,33 @@ addCovariateGroups <- function(data, groups, dateColumn = NULL) {
     if (is.null(rule$labels)) {
       rule$labels <- paste0("[", head(breaks, -1L), ",", tail(breaks, -1L), ")")
     }
-    if (!is.character(rule$labels) || length(rule$labels) != length(breaks) - 1L ||
+    if (!is.character(rule$labels) || !is.null(dim(rule$labels)) ||
+        length(rule$labels) != length(breaks) - 1L ||
         anyNA(rule$labels) || anyDuplicated(rule$labels) || any(!nzchar(rule$labels))) {
       stop("Group labels must uniquely name every interval.", call. = FALSE)
     }
-    groups[[name]] <- rule
+    # Store only the definition, without attributes from the training data.
+    definitions[[name]] <- list(column = as.character(rule$column),
+                                breaks = as.numeric(breaks), labels = as.character(rule$labels))
   }
-  groups
+  definitions
+}
+
+.tmaMergeCovariateGroups <- function(stored, supplied) {
+  stored <- .tmaCovariateGroups(stored)
+  supplied <- .tmaCovariateGroups(supplied)
+  if (!length(stored)) return(supplied)
+  if (!length(supplied)) return(stored)
+  for (name in intersect(names(stored), names(supplied))) {
+    for (field in c("column", "breaks", "labels")) {
+      if (!identical(stored[[name]][[field]], supplied[[name]][[field]])) {
+        stop("Grouping rule '", name, "' conflicts with its stored definition (", field, ").",
+             call. = FALSE)
+      }
+    }
+  }
+  # A new output must not overwrite an existing rule's raw input or vice versa.
+  .tmaCovariateGroups(c(stored, supplied[setdiff(names(supplied), names(stored))]))
 }
 
 .tmaAgeAtDate <- function(birth, date) {
@@ -334,10 +385,13 @@ addCovariateGroups <- function(data, groups, dateColumn = NULL) {
 # A destination callback may supply a newly needed raw value at the phase
 # boundary. Defer only missing inputs, never invalid types or out-of-range data.
 .tmaSimulationGroups <- function(population, groups, deferMissing) {
-  if (!deferMissing) return(addCovariateGroups(population, groups))
   groups <- .tmaCovariateGroups(groups)
   for (name in names(groups)) {
     rule <- groups[[name]]
+    if (!deferMissing) {
+      population[[name]] <- .tmaGroupValues(population[[rule$column]], rule, name)
+      next
+    }
     population[[name]] <- rep(NA_character_, nrow(population))
     if (!rule$column %in% names(population)) next
     values <- population[[rule$column]]
@@ -348,8 +402,7 @@ addCovariateGroups <- function(data, groups, dateColumn = NULL) {
     }
     available <- which(!is.na(values))
     if (length(available)) {
-      grouped <- addCovariateGroups(population[available, , drop = FALSE], groups[name])
-      population[[name]][available] <- grouped[[name]]
+      population[[name]][available] <- .tmaGroupValues(values[available], rule, name)
     }
   }
   population

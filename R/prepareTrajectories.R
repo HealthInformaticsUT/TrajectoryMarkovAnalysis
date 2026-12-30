@@ -37,6 +37,10 @@
 #'   patient data. Data frames without this attribute use the argument values.
 #'   Allowed-transition rules are not validated.
 #'
+#'   Rules from \code{\link{addCovariateGroups}()} are retained separately in
+#'   the tma_covariate_groups attribute of the prepared object. Keep the raw
+#'   covariates and group columns together for transition estimation.
+#'
 #'   One observation episode per subject is supported. Use
 #'   targetEpisodeHandling = "First" when generating Cohort2Trajectory output.
 #'   Its "All" mode and rows with multiple episode_id values per subject are
@@ -87,6 +91,13 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
   absorbingStates <- resolved$absorbingStates
   if (inherits(trajectories, "tma_trajectories")) {
     .tmaValidateSingleEpisode(trajectories$data)
+    # Grouping may also have been applied to the data after preparation.
+    added <- attr(trajectories$data, "tma_covariate_groups", exact = TRUE)
+    if (!is.null(added)) {
+      attr(trajectories, "tma_covariate_groups") <- .tmaMergeCovariateGroups(
+        attr(trajectories, "tma_covariate_groups", exact = TRUE), added)
+      attr(trajectories$data, "tma_covariate_groups") <- NULL
+    }
     if (!any(supplied)) {
       return(.tmaRetainBoundaryMarkers(trajectories, keepBoundaryMarkers, keepSupplied))
     }
@@ -113,8 +124,10 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
     stop("trajectories must have unique column names and at least one row.", call. = FALSE)
   }
   cycleLength <- .tmaCycleLength(cycleLength)
+  groups <- .tmaCovariateGroups(attr(trajectories, "tma_covariate_groups", exact = TRUE))
   data <- as.data.frame(trajectories, stringsAsFactors = FALSE)
   attr(data, "trajectory_definition") <- NULL
+  attr(data, "tma_covariate_groups") <- NULL
   data$subject_id <- .tmaSubjectIds(data$subject_id)
   .tmaValidateSingleEpisode(data)
   data$state_label <- as.character(data$state_label)
@@ -206,6 +219,7 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
                        unresolved_intervals = sum(data$state_label == "OUT OF COHORT"),
                        gap_count = gapCount, partial_cycles = partial)
   ), class = "tma_trajectories", trajectory_definition = definition)
+  if (length(groups)) attr(prepared, "tma_covariate_groups") <- groups
   if (keepBoundaryMarkers) prepared <- .tmaAttachBoundaryMarkers(prepared, markers)
   prepared
 }

@@ -19,6 +19,10 @@ years. Leave NULL when supplying age or other covariates yourself.}
 \value{
 A data frame retaining the input rows and raw covariates, with one
   character grouping column per rule. This function does not split intervals.
+  The tma_covariate_groups attribute stores the rules for reuse when fitting
+  transition strata. Successive calls can add rules. Reusing an output name
+  requires the same definition. RDS preserves this attribute. After a CSV round trip,
+  apply the rules again or supply them to \code{\link{createModelBundle}()}.
 }
 \description{
 Apply explicit numeric covariate groups to trajectory rows or patient profiles
@@ -34,4 +38,19 @@ Groups include their lower boundary and exclude their upper boundary.
   in a non-leap year. No birthday is invented from a birth year alone. The
   simulator uses the same calculation when profiles contain birth_date and
   index_date. Otherwise age changes only through the user's update callback.
+}
+\examples{
+rows <- data.frame(
+  subject_id = "one", state_label = c("Alive", "Alive", "Dead"),
+  state_start_date = as.Date("2026-01-01") + c(0, 7, 14),
+  birth_date = as.Date("1961-01-05")
+)
+rows$state_end_date <- rows$state_start_date + 6
+groups <- list(age_group = list(column = "age", breaks = c(0, 65, Inf),
+                                labels = c("Under 65", "65+")))
+grouped <- addCovariateGroups(rows, groups, dateColumn = "state_start_date")
+histories <- prepareTrajectories(grouped, cycleLength = 7, absorbingStates = "Dead")
+fit <- estimateTransitions(histories, strata = "age_group")
+bundle <- createModelBundle(fit)
+bundle$groups
 }
