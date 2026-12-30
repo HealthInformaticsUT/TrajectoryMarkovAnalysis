@@ -30,6 +30,8 @@ An extension from extendModelBundle() switches transition models at its
 source-day cutoff during patient simulation.}
 
 \item{population}{Optional data frame with one current snapshot per patient.
+Use \code{\link{extractBaselinePopulation}()} to start at observed first
+labels. With entry, supply profiles from before the first outcome instead.
 Supply state_label unless initial overrides states. Optional subject_id must
 be unique and is retained as source_subject_id. Generated simulation_id
 values identify draws, including repeated draws of the same source patient.

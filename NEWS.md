@@ -1,5 +1,10 @@
 # TrajectoryMarkovAnalysis (development version)
 
+* `extractBaselinePopulation()` builds a starting population for simulation from
+  observed states at each patient's index date. Select covariates with
+  `covariates` and inspect missing or unresolved first labels with
+  `reportExcluded = TRUE`.
+
 * `prepareTrajectories(..., keepBoundaryMarkers = TRUE)` retains original
   `START`/`EXIT` rows in `boundaryMarkers` and inspection links in
   `boundaryTransitions`. Clinical states, model time and rewards are unchanged.

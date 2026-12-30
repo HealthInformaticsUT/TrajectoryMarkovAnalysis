@@ -74,6 +74,7 @@ reference:
       - summariseOccupancy
       - compareOccupancy
       - createModelBundle
+      - extractBaselinePopulation
       - simulateTrajectories
       - advanceSimulation
       - transition-effects

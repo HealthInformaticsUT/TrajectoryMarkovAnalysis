@@ -91,6 +91,34 @@ and does not call `updateCovariates`. Stratified entry selects baseline groups
 once; later transition grouping remains dynamic. See the
 [entry example](https://github.com/HealthInformaticsUT/TrajectoryMarkovAnalysis/blob/main/inst/examples/entry-simulation.R).
 
+## Start with the observed patients
+
+Use `population = extractBaselinePopulation(histories)` to start each patient
+in the state recorded at their index date. To keep additional columns, name
+them in `covariates`. This example adds a treatment indicator to the quickstart
+data and checks which patients were excluded.
+
+```{r observed-population}
+rows <- trajectories
+rows$treated <- rows$subject_id %in% c("p1", "p3")
+prepared <- prepareTrajectories(rows, cycleLength = 7, absorbingStates = "Dead")
+baseline <- extractBaselinePopulation(
+  prepared, covariates = "treated", reportExcluded = TRUE
+)
+baseline$excluded
+observed_start <- simulateTrajectories(
+  bundle, population = baseline$population, nSteps = 4,
+  terminalStates = "Dead", seed = 42
+)
+subset(observed_start$trajectories, cycle == 0)
+```
+
+The extractor takes covariates from the same clinical row as the state. A gap
+at index or an `OUT OF COHORT` label excludes the patient even if a later
+state is known. A known label on a short first cycle still counts. These
+labels already describe cycle zero. Leave `entry` and `initial` unset to keep
+them as observed.
+
 ## Advance time and update covariates
 
 `elapsed_day` and `cycle` default to zero. Days must align with the cycle length.

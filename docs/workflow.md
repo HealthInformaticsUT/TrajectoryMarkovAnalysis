@@ -330,6 +330,14 @@ simulation$trajectories
 simulation$transitions
 ```
 
+To start from observed first labels, use
+`population = extractBaselinePopulation(histories)` in place of `n` and
+`initial` above. Select extra columns with `covariates` and use
+`reportExcluded = TRUE` to get separate `population` and `excluded` tables.
+A gap or `OUT OF COHORT` at index excludes the patient. A known first label
+counts even on a short interval. For a fitted `entry` model, supply the
+patients' states before that first label instead.
+
 For stratified models, supply a `population` with one current snapshot per
 patient: `state_label` and the required covariates, with optional unique
 `subject_id`. Omit `n` to use every row once; `n` and `replace = TRUE` sample
