@@ -88,6 +88,51 @@ histories$patients
 histories$diagnostics
 ```
 
+### Retain boundary rows for inspection
+
+Set `keepBoundaryMarkers = TRUE` to retain validated source markers in
+`boundaryMarkers`, including their extra input columns. `boundaryTransitions`
+links each `START` to the first interval and each `EXIT` to the last. Both tables
+are separate from clinical `data` and `states`; the default does not add them
+when preparing raw rows.
+
+```{r retain-boundaries}
+index <- as.Date("2026-01-01")
+boundary_rows <- data.frame(
+  subject_id = "one",
+  state_label = c("START", "Stable", "Stable", "EXIT"),
+  state_start_date = index + c(0, 0, 7, 14),
+  state_end_date = index + c(0, 6, 13, 14)
+)
+boundary_histories <- prepareTrajectories(
+  boundary_rows, cycleLength = 7, states = c("Stable", "Dead"),
+  absorbingStates = "Dead", keepBoundaryMarkers = TRUE
+)
+boundary_histories$boundaryTransitions[c(
+  "boundary", "from_state", "to_state", "event_date", "elapsed_day", "observed"
+)]
+c(clinical_intervals = nrow(boundary_histories$data),
+  observed_days = sum(boundary_histories$data$observed_days))
+```
+
+There are still two clinical intervals and 14 observed days. The entry link at
+day zero and exit link at day 14 add no week, clinical transition or reward.
+`EXIT` on January 15 marks the end of observation after January 14; it does not
+identify why follow-up ended. An exit after an absorbing outcome likewise
+records administrative termination, without classifying censoring.
+
+`observed` is true only when the linked endpoint is known and `gap_days` is zero.
+Otherwise the endpoint state is `NA`: the table does not bridge a gap or resolve
+`OUT OF COHORT`. `marker_row_id` identifies the retained marker row, and
+`clinical_row_id` identifies the linked interval's `.row_id` for inspection.
+Missing markers are not invented. Retention fits no entry or censoring
+probabilities and performs no censoring correction.
+
+Re-preparing an object without specifying the flag preserves its retained
+tables. Explicit `keepBoundaryMarkers = FALSE` removes them. To retain markers
+from an object prepared without them, pass the original rows again; the
+discarded rows cannot be recovered from the prepared observation dates.
+
 ## Define groups before estimation
 
 Numeric strata use exact values. Make age bands explicitly when that is the

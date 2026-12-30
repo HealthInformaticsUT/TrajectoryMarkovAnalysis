@@ -10,12 +10,25 @@
 #' @param absorbingStates Clinical state labels that terminate follow-up.
 #' @param states Optional ordered clinical state dictionary, including unobserved
 #'   states. START, EXIT and OUT OF COHORT are not clinical states.
+#' @param keepBoundaryMarkers One logical value. FALSE keeps the existing
+#'   clinical-only output. TRUE also retains supplied START and EXIT rows and
+#'   descriptive entry/exit links in separate tables. Omit this argument when
+#'   reusing prepared trajectories to preserve their current retention setting.
 #' @return A tma_trajectories list containing data, patients, states,
 #'   absorbingStates, cycleLength and diagnostics. Dates are inclusive. Without
 #'   START or EXIT, boundaries are inferred from observed intervals and cannot
 #'   independently verify the original observation window. At least one observed
 #'   interval is required per subject. Without cycleLength, EXIT may preserve an
 #'   observation window that extends beyond the final retained interval.
+#'   With keepBoundaryMarkers = TRUE, boundaryMarkers contains the validated
+#'   marker rows, including additional input columns. boundaryTransitions contains
+#'   subject_id, boundary, from_state, to_state, event_date, elapsed_day,
+#'   marker_row_id, clinical_row_id, gap_days and observed. marker_row_id is the
+#'   row number in boundaryMarkers; clinical_row_id refers to data$.row_id.
+#'   The linked interval is the first retained row for START and the last for
+#'   EXIT, including unresolved intervals. observed is TRUE only when that
+#'   interval has a known clinical label and meets the marker without a gap.
+#'   Otherwise the clinical endpoint in from_state or to_state is NA.
 #' @details Explicit cycleLength, states or absorbingStates must agree with an
 #'   attached trajectory definition. State order must match; absorbing state
 #'   order does not matter. A continuous definition retains a NULL cycle length.
@@ -28,9 +41,40 @@
 #'   targetEpisodeHandling = "First" when generating Cohort2Trajectory output.
 #'   Its "All" mode and rows with multiple episode_id values per subject are
 #'   rejected. One nonmissing episode_id per subject is retained as metadata.
+#'
+#'   Boundary retention does not change clinical rows, state definitions,
+#'   transition estimates, occupancy or cost/reward accounting. Boundary events
+#'   add no model step or person-time. Missing markers are not reconstructed.
+#'   gap_days counts days from START to the first interval, or from the day
+#'   after the last interval to EXIT. Actual marker dates are retained, including
+#'   exits after a partial cycle. An EXIT after an absorbing outcome records
+#'   observation termination, not a new clinical event. These tables do not
+#'   estimate entry or censoring probabilities, identify censoring causes, or
+#'   correct informative censoring. boundary_markers_removed still counts
+#'   markers removed from the clinical data, even when retained separately.
+#'
+#'   On an existing prepared object, explicit FALSE removes the optional
+#'   tables. Explicit TRUE requires previously retained markers; if they were
+#'   discarded, prepare the original input rows again. Retained marker tables
+#'   contain patient identifiers and any additional supplied marker columns.
+#' @examples
+#' rows <- data.frame(
+#'   subject_id = "one", state_label = c("START", "Stable", "EXIT"),
+#'   state_start_date = as.Date("2026-01-01") + c(0, 0, 7),
+#'   state_end_date = as.Date("2026-01-01") + c(0, 6, 7)
+#' )
+#' histories <- prepareTrajectories(rows, cycleLength = 7,
+#'                                  keepBoundaryMarkers = TRUE)
+#' histories$boundaryTransitions
 #' @export
 prepareTrajectories <- function(trajectories, cycleLength = NULL,
-                                absorbingStates = character(), states = NULL) {
+                                absorbingStates = character(), states = NULL,
+                                keepBoundaryMarkers = FALSE) {
+  keepSupplied <- !missing(keepBoundaryMarkers)
+  if (!is.logical(keepBoundaryMarkers) || length(keepBoundaryMarkers) != 1L ||
+      is.na(keepBoundaryMarkers)) {
+    stop("keepBoundaryMarkers must be TRUE or FALSE.", call. = FALSE)
+  }
   supplied <- c(cycleLength = !missing(cycleLength), states = !missing(states),
                 absorbingStates = !missing(absorbingStates))
   definition <- if (inherits(trajectories, "tma_trajectories") || is.data.frame(trajectories)) {
@@ -44,7 +88,7 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
   if (inherits(trajectories, "tma_trajectories")) {
     .tmaValidateSingleEpisode(trajectories$data)
     if (!any(supplied)) {
-      return(trajectories)
+      return(.tmaRetainBoundaryMarkers(trajectories, keepBoundaryMarkers, keepSupplied))
     }
     prepared <- trajectories
     if (!supplied[["cycleLength"]]) cycleLength <- prepared$cycleLength
@@ -58,7 +102,7 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
     prepared$states <- dictionary$states
     prepared$absorbingStates <- dictionary$absorbingStates
     prepared$cycleLength <- cycleLength
-    return(prepared)
+    return(.tmaRetainBoundaryMarkers(prepared, keepBoundaryMarkers, keepSupplied))
   }
   required <- c("subject_id", "state_label", "state_start_date", "state_end_date")
   if (!is.data.frame(trajectories) || !all(required %in% names(trajectories))) {
@@ -152,7 +196,7 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
   dictionary <- .tmaStateDictionary(data$state_label, states, absorbingStates)
   .tmaValidateAbsorbing(data, dictionary$absorbingStates)
   partial <- .tmaValidateCycles(data, patients, cycleLength)
-  structure(list(
+  prepared <- structure(list(
     data = data, patients = patients, states = dictionary$states,
     absorbingStates = dictionary$absorbingStates, cycleLength = cycleLength,
     diagnostics = list(n_subjects = nrow(patients), n_intervals = nrow(data),
@@ -162,6 +206,51 @@ prepareTrajectories <- function(trajectories, cycleLength = NULL,
                        unresolved_intervals = sum(data$state_label == "OUT OF COHORT"),
                        gap_count = gapCount, partial_cycles = partial)
   ), class = "tma_trajectories", trajectory_definition = definition)
+  if (keepBoundaryMarkers) prepared <- .tmaAttachBoundaryMarkers(prepared, markers)
+  prepared
+}
+
+.tmaRetainBoundaryMarkers <- function(prepared, keep, supplied) {
+  if (!supplied) return(prepared)
+  if (!keep) {
+    prepared$boundaryMarkers <- NULL
+    prepared$boundaryTransitions <- NULL
+    return(prepared)
+  }
+  if (is.null(prepared$boundaryMarkers)) {
+    stop("Original boundary markers are unavailable. Prepare the original input rows with keepBoundaryMarkers = TRUE.",
+         call. = FALSE)
+  }
+  .tmaAttachBoundaryMarkers(prepared, prepared$boundaryMarkers)
+}
+
+.tmaAttachBoundaryMarkers <- function(prepared, markers) {
+  rownames(markers) <- NULL
+  data <- prepared$data
+  starts <- markers$state_label == "START"
+  rows <- match(markers$subject_id, data$subject_id)
+  rows[!starts] <- nrow(data) + 1L - match(markers$subject_id[!starts], rev(data$subject_id))
+  clinicalState <- data$state_label[rows]
+  gaps <- as.numeric(markers$state_start_date - data$state_end_date[rows]) - 1
+  gaps[starts] <- as.numeric(data$state_start_date[rows[starts]] -
+                              markers$state_start_date[starts])
+  observed <- gaps == 0 & clinicalState != "OUT OF COHORT"
+  from <- to <- clinicalState
+  from[starts] <- "START"
+  to[!starts] <- "EXIT"
+  to[starts & !observed] <- NA_character_
+  from[!starts & !observed] <- NA_character_
+  origins <- prepared$patients$index_date[
+    match(markers$subject_id, prepared$patients$subject_id)]
+  prepared$boundaryMarkers <- markers
+  prepared$boundaryTransitions <- data.frame(
+    subject_id = markers$subject_id, boundary = markers$state_label,
+    from_state = from, to_state = to, event_date = markers$state_start_date,
+    elapsed_day = as.numeric(markers$state_start_date - origins),
+    marker_row_id = seq_len(nrow(markers)), clinical_row_id = data$.row_id[rows],
+    gap_days = gaps, observed = observed, stringsAsFactors = FALSE
+  )
+  prepared
 }
 
 .tmaValidateSingleEpisode <- function(data) {

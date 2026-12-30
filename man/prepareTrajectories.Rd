@@ -8,7 +8,8 @@ prepareTrajectories(
   trajectories,
   cycleLength = NULL,
   absorbingStates = character(),
-  states = NULL
+  states = NULL,
+  keepBoundaryMarkers = FALSE
 )
 }
 \arguments{
@@ -25,6 +26,11 @@ trajectory definition supplies a cycle, NULL permits interval-based costs.}
 
 \item{states}{Optional ordered clinical state dictionary, including unobserved
 states. START, EXIT and OUT OF COHORT are not clinical states.}
+
+\item{keepBoundaryMarkers}{One logical value. FALSE keeps the existing
+clinical-only output. TRUE also retains supplied START and EXIT rows and
+descriptive entry/exit links in separate tables. Omit this argument when
+reusing prepared trajectories to preserve their current retention setting.}
 }
 \value{
 A tma_trajectories list containing data, patients, states,
@@ -33,6 +39,15 @@ A tma_trajectories list containing data, patients, states,
   independently verify the original observation window. At least one observed
   interval is required per subject. Without cycleLength, EXIT may preserve an
   observation window that extends beyond the final retained interval.
+  With keepBoundaryMarkers = TRUE, boundaryMarkers contains the validated
+  marker rows, including additional input columns. boundaryTransitions contains
+  subject_id, boundary, from_state, to_state, event_date, elapsed_day,
+  marker_row_id, clinical_row_id, gap_days and observed. marker_row_id is the
+  row number in boundaryMarkers; clinical_row_id refers to data$.row_id.
+  The linked interval is the first retained row for START and the last for
+  EXIT, including unresolved intervals. observed is TRUE only when that
+  interval has a known clinical label and meets the marker without a gap.
+  Otherwise the clinical endpoint in from_state or to_state is NA.
 }
 \description{
 Validate and prepare Cohort2Trajectory intervals
@@ -50,4 +65,30 @@ Explicit cycleLength, states or absorbingStates must agree with an
   targetEpisodeHandling = "First" when generating Cohort2Trajectory output.
   Its "All" mode and rows with multiple episode_id values per subject are
   rejected. One nonmissing episode_id per subject is retained as metadata.
+
+  Boundary retention does not change clinical rows, state definitions,
+  transition estimates, occupancy or cost/reward accounting. Boundary events
+  add no model step or person-time. Missing markers are not reconstructed.
+  gap_days counts days from START to the first interval, or from the day
+  after the last interval to EXIT. Actual marker dates are retained, including
+  exits after a partial cycle. An EXIT after an absorbing outcome records
+  observation termination, not a new clinical event. These tables do not
+  estimate entry or censoring probabilities, identify censoring causes, or
+  correct informative censoring. boundary_markers_removed still counts
+  markers removed from the clinical data, even when retained separately.
+
+  On an existing prepared object, explicit FALSE removes the optional
+  tables. Explicit TRUE requires previously retained markers; if they were
+  discarded, prepare the original input rows again. Retained marker tables
+  contain patient identifiers and any additional supplied marker columns.
+}
+\examples{
+rows <- data.frame(
+  subject_id = "one", state_label = c("START", "Stable", "EXIT"),
+  state_start_date = as.Date("2026-01-01") + c(0, 0, 7),
+  state_end_date = as.Date("2026-01-01") + c(0, 6, 7)
+)
+histories <- prepareTrajectories(rows, cycleLength = 7,
+                                 keepBoundaryMarkers = TRUE)
+histories$boundaryTransitions
 }

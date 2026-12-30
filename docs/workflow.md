@@ -37,6 +37,16 @@ interval. None is a clinical state. Without boundary markers, TMA uses the
 observed interval bounds and reports that the original observation window could
 not be verified. Every patient needs at least one observed interval.
 
+Use `keepBoundaryMarkers = TRUE` to retain validated source markers in
+`boundaryMarkers` and their links to the first or last interval in
+`boundaryTransitions`. These tables stay separate from clinical `data` and
+`states`, adding no model time or rewards. A boundary link is observed only when
+its endpoint is known and no gap separates it from the marker; otherwise its
+endpoint is `NA`. Missing markers are not invented. An `EXIT` records the end of
+observation, including after an absorbing outcome, without identifying a
+censoring cause or fitting entry/censoring probabilities. See the
+[boundary inspection example](../vignettes/articles/preparing-histories.Rmd#retain-boundary-rows-for-inspection).
+
 Overlaps and duplicate rows are rejected. With a discrete cycle length, only
 the final cycle may be short. Continuous intervals can be prepared without a
 cycle length for cost estimation. Preparation inherits C2T state definitions

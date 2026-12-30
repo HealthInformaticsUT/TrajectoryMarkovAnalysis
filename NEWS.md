@@ -1,3 +1,11 @@
+# TrajectoryMarkovAnalysis (development version)
+
+* `prepareTrajectories(..., keepBoundaryMarkers = TRUE)` retains original
+  `START`/`EXIT` rows in `boundaryMarkers` and inspection links in
+  `boundaryTransitions`. Clinical states, model time and rewards are unchanged.
+  Gaps and unresolved endpoints remain unknown; no missing markers or censoring
+  correction are inferred. The default raw-input output is unchanged.
+
 # TrajectoryMarkovAnalysis 1.2.0
 
 * The C2T-to-ICER example requires Cohort2Trajectory 1.4.0 or later.
