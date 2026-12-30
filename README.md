@@ -10,15 +10,15 @@ treatment effects, utilities and future mortality assumptions are study inputs.
 
 ## Install
 
-From the cloned repository, install the current checkout in R:
+Install the released package from
+[CRAN](https://CRAN.R-project.org/package=TrajectoryMarkovAnalysis):
 
 ```r
-install.packages(".", repos = NULL, type = "source")
+install.packages("TrajectoryMarkovAnalysis")
 ```
 
-Install the packages listed under `Imports` in `DESCRIPTION` first. Install
-`CDMConnector` as well when using a connected database. Restart R if an older
-TMA build is already loaded.
+Required dependencies are installed automatically. For database-backed cost
+extraction, also install `CDMConnector`.
 
 ## Start with a small example
 

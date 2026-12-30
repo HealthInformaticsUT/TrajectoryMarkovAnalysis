@@ -8,6 +8,16 @@ Use it when you need to connect recorded clinical states with explicit
 assumptions about treatment, costs, quality of life or later mortality.
 Transition and cost estimation can also be used on their own.
 
+## Install
+
+TMA 1.2.0 is available on
+[CRAN](https://CRAN.R-project.org/package=TrajectoryMarkovAnalysis). Install the
+released package in R:
+
+```r
+install.packages("TrajectoryMarkovAnalysis")
+```
+
 ## Start with your question
 
 | What do you need to do? | Guide |

@@ -1,7 +1,7 @@
 url: https://healthinformaticsut.github.io/TrajectoryMarkovAnalysis/
 destination: docs/site
 development:
-  mode: unreleased
+  mode: release
 template:
   bootstrap: 5
   light-switch: true

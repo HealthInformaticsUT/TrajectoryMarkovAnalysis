@@ -8,18 +8,21 @@ projects a cohort and calculates economic outcomes without a database.
 
 ## Install the package
 
-From a checkout of the
-[repository](https://github.com/HealthInformaticsUT/TrajectoryMarkovAnalysis),
-set R's working directory to the package folder and install its `Imports`
-dependencies from `DESCRIPTION`. Then install the checkout:
+Install the released package from
+[CRAN](https://CRAN.R-project.org/package=TrajectoryMarkovAnalysis):
 
 ```r
-install.packages(".", repos = NULL, type = "source")
+install.packages("TrajectoryMarkovAnalysis")
 ```
 
 Restart R if an older TMA build was loaded. `CDMConnector` is needed for
 database-backed cost extraction; Cohort2Trajectory is needed for examples that
 create histories through C2T.
+
+For a local development checkout of the
+[repository](https://github.com/HealthInformaticsUT/TrajectoryMarkovAnalysis),
+install its `Imports` dependencies from `DESCRIPTION`, then run
+`install.packages(".", repos = NULL, type = "source")` from the package folder.
 
 ## Run the synthetic example
 
